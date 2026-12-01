@@ -1256,7 +1256,7 @@
         const profileById = new Map(profiles.map(profile => [profile.id, profile]));
         container.innerHTML = data.map(msg => {
           const authorName = msg.author_name || 'Élève 1CE';
-          const isAI = authorName === 'Aluetoo AI';
+          const isAI = authorName === 'Atlas';
           const isMe = msg.author_id === currentUser?.id && !isAI;
           const avatar = isAI
             ? '<div class="w-8 h-8 rounded-full bg-indigo-600 text-white grid place-items-center text-[10px] font-extrabold shrink-0">AI</div>'
