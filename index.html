@@ -1210,6 +1210,24 @@
     function escapeMessageHtml(value) {
       return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
     }
+    async function refreshProfileAvatarUrls(profiles) {
+      return Promise.all((profiles || []).map(async profile => {
+        if (!profile?.avatar_url) return profile;
+        try {
+          const pathname = new URL(profile.avatar_url).pathname;
+          const marker = '/storage/v1/object/sign/class-avatars/';
+          const markerIndex = pathname.indexOf(marker);
+          if (markerIndex < 0) return profile;
+          const objectPath = decodeURIComponent(pathname.slice(markerIndex + marker.length));
+          if (!objectPath) return profile;
+          const { data, error } = await supabaseClient.storage.from('class-avatars').createSignedUrl(objectPath, 60 * 60 * 24 * 30);
+          return !error && data?.signedUrl ? { ...profile, avatar_url: data.signedUrl } : profile;
+        } catch (_) {
+          return profile;
+        }
+      }));
+    }
+
     function profileAvatarMarkup(profile, label, sizeClass = 'w-9 h-9') {
       const initials = String(label || '1CE').trim().split(/\\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || '1C';
       const avatarUrl = profile?.avatar_url;
@@ -1251,7 +1269,7 @@
           const { data: profileRows, error: profilesError } = await supabaseClient
             .from('profiles').select('id, avatar_url').in('id', authorIds);
           if (profilesError) console.warn('Avatars indisponibles, affichage des messages sans photo :', profilesError.message);
-          else profiles = profileRows || [];
+          else profiles = await refreshProfileAvatarUrls(profileRows || []);
         }
         const profileById = new Map(profiles.map(profile => [profile.id, profile]));
         container.innerHTML = data.map(msg => {
@@ -1436,7 +1454,8 @@
         const participantIds = [...new Set(data.flatMap(msg => [msg.sender_id, msg.receiver_id]).filter(Boolean))];
         const { data: profiles, error: profilesError } = await supabaseClient.from('profiles').select('id, avatar_url, full_name, username').in('id', participantIds);
         if (profilesError) throw profilesError;
-        const profileById = new Map((profiles || []).map(profile => [profile.id, profile]));
+        const refreshedProfiles = await refreshProfileAvatarUrls(profiles || []);
+        const profileById = new Map(refreshedProfiles.map(profile => [profile.id, profile]));
         container.innerHTML = data.map(msg => {
           const isMe = msg.sender_id === currentUser.id;
           const senderProfile = profileById.get(msg.sender_id);
